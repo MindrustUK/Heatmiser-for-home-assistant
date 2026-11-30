@@ -54,7 +54,7 @@ class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]
             always_update=True,
             config_entry=entry,
         )
-        self.previous_device_sns: set[str] = set()
+        self.previous_devices: dict[str, str] = {}
         self._write_states: dict[str, WriteCountState] = {}
         assert self.config_entry
 
@@ -71,25 +71,42 @@ class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]
 
             _LOGGER.debug("live_data: %s", all_live_data)
 
-            devices = {device.name: device for device in all_live_data[ATTR_DEVICES]}
-            current_device_sns = {dev.serial_number for dev in devices.values()}
-            if stale_devices := self.previous_device_sns - current_device_sns:
-                assert self.config_entry
-                device_registry = dr.async_get(self.hass)
-                for serial_number in stale_devices:
+            devices = {
+                device.device_id: device for device in all_live_data[ATTR_DEVICES]
+            }
+            current_devices = {
+                dev.device_id: dev.serial_number for dev in devices.values()
+            }
+
+            for device_id, serial_number in self.previous_devices.items():
+                remove = False
+                if device_id not in current_devices:
+                    remove = True
+                new_sn = current_devices.get(device_id)
+                if not remove and not new_sn:
+                    current_devices[device_id] = serial_number
+                    continue
+                if new_sn != serial_number:
+                    remove = True
+
+                if remove:
+                    assert self.config_entry
+                    device_registry = dr.async_get(self.hass)
                     identifiers = {
                         (
                             DOMAIN,
                             f"{self.config_entry.unique_id}_{serial_number}",
                         )
                     }
-                    device = device_registry.async_get_device(identifiers=identifiers)
+                    device = device_registry.async_get_device_by_identifier(
+                        identifiers=identifiers,
+                        config_entry_id=self.config_entry.entry_id,
+                    )
                     if device:
-                        device_registry.async_update_device(
+                        device_registry.async_remove_device(
                             device_id=device.id,
-                            remove_config_entry_id=self.config_entry.entry_id,
                         )
-            self.previous_device_sns = current_device_sns
+            self.previous_devices = current_devices
 
             for device in devices.values():
                 self._write_pending(device)

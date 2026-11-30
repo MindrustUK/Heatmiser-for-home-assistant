@@ -123,7 +123,7 @@ class HeatmiserNeoEntity[DescriptionT: HeatmiserNeoEntityDescription](
     def data(self) -> NeoStat:
         """Helper to get the data for the current device."""
         (neo_devices, _) = self.coordinator.data
-        device = neo_devices.get(self._neodevice.name)
+        device = neo_devices.get(self._neodevice.device_id)
         assert device
         return device
 
@@ -138,7 +138,7 @@ class HeatmiserNeoEntity[DescriptionT: HeatmiserNeoEntityDescription](
         """Returns whether the entity is available or not."""
         neo_devices, _ = self.coordinator.data
         if neo_devices.get(
-            self._neodevice.name, None
+            self._neodevice.device_id, None
         ) and self.entity_description.property_exists_fn(self.data):
             return self.entity_description.availability_fn(self.data)
         return False
@@ -315,7 +315,9 @@ async def async_setup_entities(
             new_devices = [
                 dev
                 for dev in neo_devices.values()
-                if dev.serial_number not in devices_added
+                if dev.serial_number
+                and dev.device_type
+                and dev.serial_number not in devices_added
             ]
             if new_devices:
                 _LOGGER.info("Adding %s %s entities", DOMAIN, domain)
@@ -352,7 +354,4 @@ async def async_setup_entities(
     for device_id in modified_devices:
         device_entities = er.async_entries_for_device(entity_registry, device_id)
         if len(device_entities) == 0:
-            device_registry.async_update_device(
-                device_id=device_id,
-                remove_config_entry_id=entry.entry_id,
-            )
+            device_registry.async_remove_device(device_id=device_id)

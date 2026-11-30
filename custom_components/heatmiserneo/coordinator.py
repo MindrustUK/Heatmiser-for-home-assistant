@@ -26,6 +26,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN
+from .utils import is_unknown_serial_number
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,10 +73,10 @@ class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]
             _LOGGER.debug("live_data: %s", all_live_data)
 
             devices = {
-                device.device_id: device for device in all_live_data[ATTR_DEVICES]
+                str(device.device_id): device for device in all_live_data[ATTR_DEVICES]
             }
             current_devices = {
-                dev.device_id: dev.serial_number for dev in devices.values()
+                device_id: device.serial_number for device_id, device in devices.items()
             }
 
             for device_id, serial_number in self.previous_devices.items():
@@ -83,8 +84,11 @@ class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]
                 if device_id not in current_devices:
                     remove = True
                 new_sn = current_devices.get(device_id)
-                if not remove and not new_sn:
+                if not remove and (
+                    not new_sn or is_unknown_serial_number(device_id, new_sn)
+                ):
                     current_devices[device_id] = serial_number
+                    devices[device_id].serial_number = serial_number
                     continue
                 if new_sn != serial_number:
                     remove = True
@@ -92,14 +96,12 @@ class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]
                 if remove:
                     assert self.config_entry
                     device_registry = dr.async_get(self.hass)
-                    identifiers = {
-                        (
-                            DOMAIN,
-                            f"{self.config_entry.unique_id}_{serial_number}",
-                        )
-                    }
+                    identifier = (
+                        DOMAIN,
+                        f"{self.config_entry.unique_id}_{serial_number}",
+                    )
                     device = device_registry.async_get_device_by_identifier(
-                        identifiers=identifiers,
+                        identifier=identifier,
                         config_entry_id=self.config_entry.entry_id,
                     )
                     if device:

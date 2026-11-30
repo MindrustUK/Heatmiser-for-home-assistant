@@ -76,7 +76,8 @@ INTEGRATION_DISCOVERY: DiscoveryInfoType = {
 
 
 def _set_options_runtime_data(
-    config_entry: ConfigEntry, devices: dict[str, SimpleNamespace] | None = None
+    config_entry: ConfigEntry,
+    devices: dict[str, SimpleNamespace] | None = None,
 ) -> SimpleNamespace:
     """Provide the runtime data required by the options flow."""
     system_data = SimpleNamespace(
@@ -793,8 +794,10 @@ async def test_options_hvac_modes(
     expected_modes: dict[str, list[str]],
 ) -> None:
     """Test HVAC mode overrides include mandatory modes and can be removed."""
-    device = SimpleNamespace(device_type=8, time_clock_mode=False)
-    _set_options_runtime_data(config_entry, {"TEST_HC": device})
+    device = SimpleNamespace(
+        device_id=42, name="TEST_HC", device_type=8, time_clock_mode=False
+    )
+    _set_options_runtime_data(config_entry, {"42": device})
     menu = await hass.config_entries.options.async_init(config_entry.entry_id)
     form = await hass.config_entries.options.async_configure(
         menu["flow_id"], {"next_step_id": CONF_HVAC_MODES}
@@ -825,7 +828,7 @@ async def test_pairing_starts_device_join(
 
     async def add_device() -> None:
         coordinator.data = (
-            {"New thermostat": object()},
+            {"42": SimpleNamespace(name="New thermostat")},
             coordinator.data[1],
         )
 
@@ -851,6 +854,7 @@ async def test_pairing_starts_device_join(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "device_added"
+    assert result["description_placeholders"]["device_name"] == "New thermostat"
     coordinator.hub.permit_join.assert_awaited_once_with(
         name="New thermostat", timeout_s=120
     )
@@ -871,6 +875,14 @@ async def test_pairing_starts_repeater_join(
     fake_asyncio = SimpleNamespace(
         get_running_loop=lambda: fake_loop, sleep=AsyncMock()
     )
+
+    async def add_repeater() -> None:
+        coordinator.data = (
+            {"repeaternode-1": SimpleNamespace(name="Repeater")},
+            coordinator.data[1],
+        )
+
+    coordinator.async_request_refresh.side_effect = add_repeater
     with patch("custom_components.heatmiserneo.config_flow.asyncio", fake_asyncio):
         menu = await hass.config_entries.options.async_init(config_entry.entry_id)
         advanced = await hass.config_entries.options.async_configure(
@@ -882,7 +894,8 @@ async def test_pairing_starts_repeater_join(
         result = pairing
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "repeater_add_failed"
+    assert result["reason"] == "repeater_added"
+    assert result["description_placeholders"]["repeater_name"] == "Repeater"
     coordinator.hub.permit_repeater_join.assert_awaited_once_with(120)
     coordinator.async_request_refresh.assert_awaited_once()
     fake_asyncio.sleep.assert_awaited_once_with(1.2)

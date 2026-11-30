@@ -25,7 +25,7 @@ from .const import (
     HEATMISER_TYPE_IDS_PLUG,
 )
 from .coordinator import HeatmiserNeoConfigEntry, HeatmiserNeoCoordinator
-from .utils import unique_id_is_mac
+from .utils import is_unknown_serial_number, unique_id_is_mac
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -123,7 +123,7 @@ class HeatmiserNeoEntity[DescriptionT: HeatmiserNeoEntityDescription](
     def data(self) -> NeoStat:
         """Helper to get the data for the current device."""
         (neo_devices, _) = self.coordinator.data
-        device = neo_devices.get(self._neodevice.device_id)
+        device = neo_devices.get(str(self._neodevice.device_id))
         assert device
         return device
 
@@ -137,9 +137,9 @@ class HeatmiserNeoEntity[DescriptionT: HeatmiserNeoEntityDescription](
     def available(self):
         """Returns whether the entity is available or not."""
         neo_devices, _ = self.coordinator.data
-        if neo_devices.get(
-            self._neodevice.device_id, None
-        ) and self.entity_description.property_exists_fn(self.data):
+        if neo_devices.get(str(self._neodevice.device_id)) and (
+            self.entity_description.property_exists_fn(self.data)
+        ):
             return self.entity_description.availability_fn(self.data)
         return False
 
@@ -293,7 +293,7 @@ async def async_setup_entities(
     coordinator = entry.runtime_data.coordinator
     entity_registry = er.async_get(hass)
 
-    devices_added: set[str] = set()
+    seen_devices: dict[str, str | None] = {}
     entities_added: set[str] = set()
 
     if hub_entity_callback:
@@ -307,29 +307,38 @@ async def async_setup_entities(
 
         @callback
         def add_entities() -> None:
-            nonlocal devices_added
             nonlocal entities_added
 
             neo_devices, _ = coordinator.data
 
+            for device_id in seen_devices.keys() - neo_devices.keys():
+                if seen_devices[device_id] is not None:
+                    seen_devices[device_id] = None
+
             new_devices = [
                 dev
-                for dev in neo_devices.values()
+                for device_id, dev in neo_devices.items()
                 if dev.serial_number
                 and dev.device_type
-                and dev.serial_number not in devices_added
+                and not (
+                    device_id in seen_devices
+                    and is_unknown_serial_number(dev.device_id, dev.serial_number)
+                )
+                and dev.serial_number not in seen_devices.values()
             ]
             if new_devices:
                 _LOGGER.info("Adding %s %s entities", DOMAIN, domain)
                 entities = device_entity_callback(new_devices)
                 async_add_entities(entities)
-                devices_added |= {dev.serial_number for dev in new_devices}
                 entities_added |= {
                     entity.unique_id for entity in entities if entity.unique_id
                 }
-            if len(devices_added) > len(neo_devices):
-                devices_added.clear()
-                devices_added |= {dev.serial_number for dev in neo_devices.values()}
+
+            for device_id in neo_devices:
+                seen_devices.setdefault(device_id, None)
+            seen_devices.update(
+                {str(device.device_id): device.serial_number for device in new_devices}
+            )
 
         entry.async_on_unload(coordinator.async_add_listener(add_entities))
         add_entities()

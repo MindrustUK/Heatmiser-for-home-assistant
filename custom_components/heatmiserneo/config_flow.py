@@ -514,9 +514,10 @@ class OptionsFlowHandler(OptionsFlow):
 
         self.neostat_hcs = sorted(
             [
-                k
-                for k, v in self._devices.items()
-                if v.device_type in HEATMISER_TYPE_IDS_HC and not v.time_clock_mode
+                device.name
+                for device in self._devices.values()
+                if device.device_type in HEATMISER_TYPE_IDS_HC
+                and not device.time_clock_mode
             ]
         )
 
@@ -883,10 +884,15 @@ class OptionsFlowHandler(OptionsFlow):
         if not self._new_devices or len(self._new_devices) == len(self._devices):
             return self.async_abort(reason="repeater_add_failed")
         self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
-        new_keys = self._new_devices.keys() - self._devices.keys()
+        new_device_ids = self._new_devices.keys() - self._devices.keys()
+        new_device_names = [
+            device.name
+            for device_id, device in self._new_devices.items()
+            if device_id in new_device_ids
+        ]
         return self.async_abort(
             reason="repeater_added",
-            description_placeholders={"repeater_name": ",".join(new_keys)},
+            description_placeholders={"repeater_name": ",".join(new_device_names)},
         )
 
     async def async_step_device_added(
@@ -896,8 +902,13 @@ class OptionsFlowHandler(OptionsFlow):
         if not self._new_devices or len(self._new_devices) == len(self._devices):
             return self.async_abort(reason="device_add_failed")
         self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
-        new_keys = self._new_devices.keys() - self._devices.keys()
+        new_device_ids = self._new_devices.keys() - self._devices.keys()
+        new_device_names = [
+            device.name
+            for device_id, device in self._new_devices.items()
+            if device_id in new_device_ids
+        ]
         return self.async_abort(
             reason="device_added",
-            description_placeholders={"device_name": ",".join(new_keys)},
+            description_placeholders={"device_name": ",".join(new_device_names)},
         )

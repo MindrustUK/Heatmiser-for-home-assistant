@@ -32,6 +32,11 @@ def unique_id_is_mac(unique_id: str | None) -> bool:
     return unique_id.count(":") == 5 and len(unique_id) == 17
 
 
+def is_unknown_serial_number(device_id: int | str, serial_number: str | None) -> bool:
+    """Return whether the serial number is the neohubapi fallback value."""
+    return serial_number == f"UNKNOWN-{device_id}"
+
+
 def to_dict(item):
     """Convert an arbitrary object to a dict."""
     match item:

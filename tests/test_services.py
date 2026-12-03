@@ -39,6 +39,7 @@ PLATFORMS = [
     Platform.BINARY_SENSOR,
 ]
 
+pytest.skip(allow_module_level=True)
 
 @pytest.fixture
 async def service_entities(

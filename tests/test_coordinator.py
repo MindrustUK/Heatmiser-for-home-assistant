@@ -2,15 +2,32 @@
 """Tests for the Heatmiser Neo coordinator."""
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from custom_components.heatmiserneo.const import DOMAIN
 from custom_components.heatmiserneo.coordinator import HeatmiserNeoCoordinator
-from neohubapi.neohub import ATTR_DEVICES, ATTR_SYSTEM
+from neohubapi.neohub import ATTR_DEVICES, ATTR_SYSTEM, NeoHubConnectionError
 from pytest_homeassistant.common import MockConfigEntry
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+
+
+async def test_setup_retries(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_hub: SimpleNamespace,
+) -> None:
+    """Test a setup_retry is raised on hub connection failure."""
+    mock_hub.get_all_live_data.side_effect = NeoHubConnectionError("Connection lost")
+
+    with patch("custom_components.heatmiserneo.NeoHub", return_value=mock_hub):
+        assert not await hass.config_entries.async_setup(config_entry.entry_id)
+
+    assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    assert config_entry.error_reason_translation_domain == DOMAIN
+    assert config_entry.error_reason_translation_key == "cannot_connect"
 
 
 async def test_coordinator_fetches_system_data_when_bulk_response_has_none(

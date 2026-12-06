@@ -17,13 +17,14 @@ from neohubapi.neohub import (
     ATTR_TIMER_PROFILES,
     ATTR_TIMER_PROFILES_0,
     NeoHub,
+    NeoHubConnectionError,
     NeoStat,
 )
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import DOMAIN
 from .utils import is_unknown_serial_number
@@ -63,12 +64,15 @@ class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]
         """Fetch data from the Hub all at once and make it available for all devices."""
         _LOGGER.info("Executing update_data()")
         async with asyncio.timeout(30):
-            all_live_data = await self.hub.get_all_live_data()
-
-            if not all_live_data[ATTR_SYSTEM]:
-                ## System data is very important. If it is not returned by the API
-                ## Try getting it directly
-                all_live_data[ATTR_SYSTEM] = await self.hub.get_system()
+            try:
+                all_live_data = await self.hub.get_all_live_data()
+                if not all_live_data[ATTR_SYSTEM]:
+                    all_live_data[ATTR_SYSTEM] = await self.hub.get_system()
+            except NeoHubConnectionError as err:
+                raise UpdateFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="cannot_connect",
+                ) from err
 
             _LOGGER.debug("live_data: %s", all_live_data)
 

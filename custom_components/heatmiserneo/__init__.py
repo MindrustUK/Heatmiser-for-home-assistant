@@ -5,11 +5,11 @@ import asyncio
 import logging
 from typing import Any
 
-from neohubapi.neohub import NeoHub, NeoStat
+from neohubapi.neohub import NeoHub, NeoHubConnectionError, NeoStat
 
 from homeassistant.const import CONF_API_TOKEN, CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import CoreState, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 import homeassistant.helpers.config_validation as cv
 import homeassistant.helpers.device_registry as dr
 import homeassistant.helpers.entity_registry as er
@@ -106,10 +106,13 @@ async def async_setup_entry(
 
     await _async_migrate_unique_ids(hass, entry)
 
-    if token:
-        hub = NeoHub(host, port, token=token, connection_ttl=connection_ttl)
-    else:
-        hub = NeoHub(host, port, connection_ttl=connection_ttl)
+    try:
+        hub = NeoHub(host, port, token=token or None, connection_ttl=connection_ttl)
+    except NeoHubConnectionError as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="cannot_connect",
+        ) from err
 
     coordinator = HeatmiserNeoCoordinator(hass, entry, hub)
 

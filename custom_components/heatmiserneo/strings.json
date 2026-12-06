@@ -422,6 +422,9 @@
     }
   },
   "exceptions": {
+    "cannot_connect": {
+      "message": "Could not connect to the NeoHub"
+    },
     "config_entry_not_found": {
       "message": "Config entry {entry_id} not found"
     },

@@ -82,6 +82,7 @@ class HeatmiserNeoEntity[DescriptionT: HeatmiserNeoEntityDescription](
         self._key = entity_description.key
         self._neodevice = neodevice
         self._hub = hub
+        self._coordinator_available = coordinator.last_update_success
         self.entity_description = entity_description
         self._attr_should_poll = False
         self._attr_unique_id = (
@@ -134,8 +135,11 @@ class HeatmiserNeoEntity[DescriptionT: HeatmiserNeoEntityDescription](
         return all_data[ATTR_SYSTEM]
 
     @property
-    def available(self):
+    def available(self) -> bool:
         """Returns whether the entity is available or not."""
+        if not super().available:
+            return False
+
         neo_devices, _ = self.coordinator.data
         if neo_devices.get(str(self._neodevice.device_id)) and (
             self.entity_description.property_exists_fn(self.data)
@@ -171,12 +175,17 @@ class HeatmiserNeoEntity[DescriptionT: HeatmiserNeoEntityDescription](
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        if (
-            self.entity_description.check_pending_write
-            and self.coordinator.has_write_pending(self.data)
+        coordinator_available = super().available
+        availability_changed = self._coordinator_available != coordinator_available
+        self._coordinator_available = coordinator_available
+        if not coordinator_available:
+            super()._handle_coordinator_update()
+        elif (
+            availability_changed
+            or not self.entity_description.check_pending_write
+            or not self.coordinator.has_write_pending(self.data)
         ):
-            return
-        self._apply_coordinator_update()
+            self._apply_coordinator_update()
 
     @callback
     def _apply_coordinator_update(self) -> None:
@@ -220,11 +229,6 @@ class HeatmiserNeoHubEntity[DescriptionT: HeatmiserNeoHubEntityDescription](
         self._attr_device_info = hub_device_info(
             self._hub, self.coordinator, config_entry
         )
-
-    @property
-    def available(self):
-        """Returns whether the entity is available or not."""
-        return True
 
     @property
     def icon(self) -> str | None:

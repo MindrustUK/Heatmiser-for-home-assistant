@@ -413,10 +413,16 @@ async def test_auto_connect(
         version="1",
         direct_link_token=direct_link_token,
     )
+    discovery_complete = asyncio.Event()
+
+    async def wait_for_discovery(_hass: HomeAssistant) -> NeoHubConnectDetails:
+        await discovery_complete.wait()
+        return connect_details
+
     with (
         patch(
             "custom_components.heatmiserneo.config_flow.async_discover_device_connection_details",
-            AsyncMock(return_value=connect_details),
+            side_effect=wait_for_discovery,
         ),
         patch("custom_components.heatmiserneo.config_flow.NeoHub") as mock_neohub,
         patch(
@@ -431,10 +437,19 @@ async def test_auto_connect(
         menu = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": SOURCE_USER}
         )
-        result = await hass.config_entries.flow.async_configure(
+        progress = await hass.config_entries.flow.async_configure(
             menu["flow_id"],
             {"next_step_id": CONF_DISCOVERY_METHOD_AUTO_CONNECT},
         )
+        assert progress["type"] is FlowResultType.SHOW_PROGRESS
+        assert progress["progress_action"] == "press_connect_button"
+        assert progress["description_placeholders"]["timeout"] == str(
+            DISCOVER_AUTO_CONNECT_TIMEOUT
+        )
+
+        discovery_complete.set()
+        await hass.async_block_till_done()
+        result = await hass.config_entries.flow.async_configure(progress["flow_id"])
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     expected_data = {"host": "192.168.1.50", "port": expected_port}
@@ -820,19 +835,20 @@ async def test_pairing_starts_device_join(
     """Test pairing starts device join without waiting on the network."""
     _set_options_runtime_data(config_entry)
     coordinator = config_entry.runtime_data.coordinator
-    loop_times = iter((0.0, 0.0, 10.0))
-    fake_loop = SimpleNamespace(time=lambda: next(loop_times))
+    join_complete = asyncio.Event()
     fake_asyncio = SimpleNamespace(
-        get_running_loop=lambda: fake_loop, sleep=AsyncMock()
+        get_running_loop=asyncio.get_running_loop,
+        sleep=AsyncMock(),
     )
 
-    async def add_device() -> None:
+    async def wait_for_join(_delay: float) -> None:
+        await join_complete.wait()
         coordinator.data = (
             {"42": SimpleNamespace(name="New thermostat")},
             coordinator.data[1],
         )
 
-    coordinator.async_request_refresh.side_effect = add_device
+    fake_asyncio.sleep.side_effect = wait_for_join
     with (
         patch("custom_components.heatmiserneo.config_flow.asyncio", fake_asyncio),
         patch.object(
@@ -850,7 +866,13 @@ async def test_pairing_starts_device_join(
         pairing = await hass.config_entries.options.async_configure(
             pairing["flow_id"], {"name": "New thermostat"}
         )
-        result = pairing
+        assert pairing["type"] is FlowResultType.SHOW_PROGRESS
+        assert pairing["step_id"] == "pairing_device"
+        assert pairing["progress_action"] == "waiting_for_device_connect"
+
+        join_complete.set()
+        await hass.async_block_till_done()
+        result = await hass.config_entries.options.async_configure(pairing["flow_id"])
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "device_added"
@@ -858,7 +880,6 @@ async def test_pairing_starts_device_join(
     coordinator.hub.permit_join.assert_awaited_once_with(
         name="New thermostat", timeout_s=120
     )
-    coordinator.async_request_refresh.assert_awaited_once()
     fake_asyncio.sleep.assert_awaited_once_with(1.2)
     mock_schedule_reload.assert_called_once_with(config_entry.entry_id)
 
@@ -870,19 +891,20 @@ async def test_pairing_starts_repeater_join(
     """Test repeater pairing starts without waiting on the network."""
     _set_options_runtime_data(config_entry)
     coordinator = config_entry.runtime_data.coordinator
-    loop_times = iter((0.0, 0.0, 120.0))
-    fake_loop = SimpleNamespace(time=lambda: next(loop_times))
+    join_complete = asyncio.Event()
     fake_asyncio = SimpleNamespace(
-        get_running_loop=lambda: fake_loop, sleep=AsyncMock()
+        get_running_loop=asyncio.get_running_loop,
+        sleep=AsyncMock(),
     )
 
-    async def add_repeater() -> None:
+    async def wait_for_join(_delay: float) -> None:
+        await join_complete.wait()
         coordinator.data = (
             {"repeaternode-1": SimpleNamespace(name="Repeater")},
             coordinator.data[1],
         )
 
-    coordinator.async_request_refresh.side_effect = add_repeater
+    fake_asyncio.sleep.side_effect = wait_for_join
     with patch("custom_components.heatmiserneo.config_flow.asyncio", fake_asyncio):
         menu = await hass.config_entries.options.async_init(config_entry.entry_id)
         advanced = await hass.config_entries.options.async_configure(
@@ -891,13 +913,18 @@ async def test_pairing_starts_repeater_join(
         pairing = await hass.config_entries.options.async_configure(
             advanced["flow_id"], {"next_step_id": CONF_PAIRING_REPEATER}
         )
-        result = pairing
+        assert pairing["type"] is FlowResultType.SHOW_PROGRESS
+        assert pairing["step_id"] == "pairing_repeater"
+        assert pairing["progress_action"] == "waiting_for_repeater_connect"
+
+        join_complete.set()
+        await hass.async_block_till_done()
+        result = await hass.config_entries.options.async_configure(pairing["flow_id"])
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "repeater_added"
     assert result["description_placeholders"]["repeater_name"] == "Repeater"
     coordinator.hub.permit_repeater_join.assert_awaited_once_with(120)
-    coordinator.async_request_refresh.assert_awaited_once()
     fake_asyncio.sleep.assert_awaited_once_with(1.2)
 
 

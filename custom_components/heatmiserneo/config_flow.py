@@ -240,6 +240,7 @@ class FlowHandler(ConfigFlow, domain=DOMAIN):
 
         if not self.auto_connect_task.done():
             return self.async_show_progress(
+                step_id="discovery_method_auto_connect",
                 progress_action="press_connect_button",
                 progress_task=self.auto_connect_task,
                 description_placeholders={
@@ -491,6 +492,7 @@ class OptionsFlowHandler(OptionsFlow):
     """Handles options flow for the component."""
 
     _progress_task: asyncio.Task | None = None
+    _new_device_name: str | None = None
 
     def __init__(self, config_entry: HeatmiserNeoConfigEntry) -> None:
         """Initialize options flow."""
@@ -791,14 +793,8 @@ class OptionsFlowHandler(OptionsFlow):
         if user_input is not None:
             _LOGGER.debug("user_input: %s", user_input)
 
-            async def device_join(hub: NeoHub, timeout: int) -> None:
-                return await hub.permit_join(
-                    name=user_input[CONF_NAME], timeout_s=timeout
-                )
-
-            return await self._async_initiate_pairing(
-                device_join, "waiting_for_device_connect", "device_added"
-            )
+            self._new_device_name = user_input[CONF_NAME]
+            return await self.async_step_pairing_device()
 
         options_schema = probatio.Schema(
             {
@@ -813,6 +809,18 @@ class OptionsFlowHandler(OptionsFlow):
             step_id=CONF_PAIRING, data_schema=options_schema, errors=errors
         )
 
+    async def async_step_pairing_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Flow to pair new device."""
+
+        async def device_join(hub: NeoHub, timeout: int) -> None:
+            return await hub.permit_join(name=self._new_device_name, timeout_s=timeout)
+
+        return await self._async_initiate_pairing(
+            device_join, "waiting_for_device_connect", "pairing_device", "device_added"
+        )
+
     async def async_step_pairing_repeater(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -822,13 +830,17 @@ class OptionsFlowHandler(OptionsFlow):
             return await hub.permit_repeater_join(timeout)
 
         return await self._async_initiate_pairing(
-            repeater_join, "waiting_for_repeater_connect", "repeater_added"
+            repeater_join,
+            "waiting_for_repeater_connect",
+            "pairing_repeater",
+            "repeater_added",
         )
 
     async def _async_initiate_pairing(
         self,
         join_command: Callable[[NeoHub, int], Awaitable[Any]],
         progress_action: str,
+        step_id: str,
         next_step_id: str,
         timeout: int = 120,
     ) -> ConfigFlowResult:
@@ -841,6 +853,7 @@ class OptionsFlowHandler(OptionsFlow):
         if not self._progress_task.done():
             # Show initial progress UI
             return self.async_show_progress(
+                step_id=step_id,
                 progress_action=progress_action,
                 progress_task=self._progress_task,
                 description_placeholders={"timeout": str(timeout)},
@@ -881,6 +894,7 @@ class OptionsFlowHandler(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Check repeater added."""
+        self._progress_task = None
         if not self._new_devices or len(self._new_devices) == len(self._devices):
             return self.async_abort(reason="repeater_add_failed")
         self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
@@ -899,6 +913,8 @@ class OptionsFlowHandler(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Check device added."""
+        self._progress_task = None
+        self._new_device_name = None
         if not self._new_devices or len(self._new_devices) == len(self._devices):
             return self.async_abort(reason="device_add_failed")
         self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)

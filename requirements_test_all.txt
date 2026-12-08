@@ -5,4 +5,4 @@ syrupy  # For snapshot testing
 ruff
 pylint
 pre-commit
-neohubapi==3.3
+neohubapi==3.4

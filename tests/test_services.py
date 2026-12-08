@@ -41,6 +41,7 @@ PLATFORMS = [
 
 pytest.skip(allow_module_level=True)
 
+
 @pytest.fixture
 async def service_entities(
     hass: HomeAssistant,

@@ -2,6 +2,7 @@
 """Define fixtures for Heatmiser Neo tests."""
 
 from collections.abc import Callable, Coroutine
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -38,6 +39,18 @@ from syrupy.assertion import SnapshotAssertion
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+
+
+@pytest.fixture(autouse=True)
+def fail_on_ha_deprecation_logs(caplog: pytest.LogCaptureFixture):
+    """Fail the test if Home Assistant logs a deprecation warning."""
+    yield
+    for record in caplog.get_records("call"):
+        if (
+            record.levelno >= logging.WARNING
+            and "will stop working" in record.getMessage().lower()
+        ):
+            pytest.fail(f"Deprecation warning logged: {record.getMessage()}")
 
 
 @pytest.fixture(name="diagnostics")

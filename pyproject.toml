@@ -5,3 +5,9 @@ asyncio_default_fixture_loop_scope = "function"
 addopts = "-p no:respx"
 pythonpath = ["."]
 testpaths = ["tests"]
+filterwarnings = [
+    # Ignore unrelated warnings from HA's third-party libraries
+    "ignore::DeprecationWarning",
+    # Fail if your custom integration triggers a DeprecationWarning
+    "error::DeprecationWarning:custom_components.heatmiserneo.*",
+]

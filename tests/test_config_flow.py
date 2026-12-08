@@ -78,10 +78,16 @@ INTEGRATION_DISCOVERY: DiscoveryInfoType = {
 def _set_options_runtime_data(
     config_entry: ConfigEntry,
     devices: dict[str, SimpleNamespace] | None = None,
+    include_global_system_type: bool = True,
 ) -> SimpleNamespace:
     """Provide the runtime data required by the options flow."""
     system_data = SimpleNamespace(
-        CORF="C", GLOBAL_SYSTEM_TYPE=GlobalSystemType.HEAT_ONLY
+        CORF="C",
+        **(
+            {"GLOBAL_SYSTEM_TYPE": GlobalSystemType.HEAT_ONLY}
+            if include_global_system_type
+            else {}
+        ),
     )
     coordinator = SimpleNamespace(
         data=(devices or {}, {"system": system_data}),
@@ -785,8 +791,8 @@ async def test_zeroconf_discovery_falls_back_to_property_mac(
 async def test_options_menu_hides_hvac_modes_without_hc_devices(
     hass: HomeAssistant, config_entry: ConfigEntry
 ) -> None:
-    """Test HVAC mode options are hidden when there are no eligible devices."""
-    _set_options_runtime_data(config_entry)
+    """Test HVAC mode options are hidden when system type is unavailable."""
+    _set_options_runtime_data(config_entry, include_global_system_type=False)
 
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
 

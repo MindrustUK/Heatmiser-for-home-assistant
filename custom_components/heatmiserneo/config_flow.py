@@ -523,20 +523,22 @@ class OptionsFlowHandler(OptionsFlow):
             ]
         )
 
-        mandatory_modes = []
-        system_modes = []
-        if system_data.GLOBAL_SYSTEM_TYPE == GlobalSystemType.HEAT_ONLY:
-            mandatory_modes.append(AvailableMode.HEAT)
-        elif system_data.GLOBAL_SYSTEM_TYPE == GlobalSystemType.COOL_ONLY:
-            mandatory_modes.append(AvailableMode.COOL)
-        else:
-            system_modes.append(AvailableMode.HEAT)
-            system_modes.append(AvailableMode.COOL)
-            system_modes.append(AvailableMode.AUTO)
-        system_modes.append(AvailableMode.VENT)
+        if len(self.neostat_hcs) > 0:
+            mandatory_modes = []
+            system_modes = []
+            if system_data.GLOBAL_SYSTEM_TYPE == GlobalSystemType.HEAT_ONLY:
+                mandatory_modes.append(AvailableMode.HEAT)
+            elif system_data.GLOBAL_SYSTEM_TYPE == GlobalSystemType.COOL_ONLY:
+                mandatory_modes.append(AvailableMode.COOL)
+            else:
+                system_modes.append(AvailableMode.HEAT)
+                system_modes.append(AvailableMode.COOL)
+                system_modes.append(AvailableMode.AUTO)
+            system_modes.append(AvailableMode.VENT)
 
-        self._system_modes = {k.value for k in system_modes}
-        self._mandatory_modes = {k.value for k in mandatory_modes}
+            self._system_modes = {k.value for k in system_modes}
+            self._mandatory_modes = {k.value for k in mandatory_modes}
+
         self._unit_of_measurement = HEATMISER_TEMPERATURE_UNIT_HA_UNIT.get(
             system_data.CORF, UnitOfTemperature.CELSIUS
         )

@@ -81,6 +81,7 @@ from .discovery import (
     async_discover_devices,
     async_update_entry_from_discovery,
 )
+from .helpers import is_in_timer_mode
 from .utils import hold_duration_validation
 
 _LOGGER = logging.getLogger(__name__)
@@ -519,7 +520,7 @@ class OptionsFlowHandler(OptionsFlow):
                 device.name
                 for device in self._devices.values()
                 if device.device_type in HEATMISER_TYPE_IDS_HC
-                and not device.time_clock_mode
+                and not is_in_timer_mode(device)
             ]
         )
 

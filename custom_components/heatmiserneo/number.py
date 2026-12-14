@@ -25,6 +25,7 @@ from .entity import (
     HeatmiserNeoEntityDescription,
     async_setup_entities,
 )
+from .helpers import is_in_timer_mode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ NUMBERS: tuple[HeatmiserNeoNumberEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         value_fn=lambda dev: dev._data_.FROST_TEMP,
         property_exists_fn=lambda device: hasattr(device._data_, "FROST_TEMP"),
@@ -125,7 +126,7 @@ NUMBERS: tuple[HeatmiserNeoNumberEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         value_fn=lambda dev: dev._data_.OUTPUT_DELAY,
         property_exists_fn=lambda device: hasattr(device._data_, "OUTPUT_DELAY"),
@@ -143,7 +144,7 @@ NUMBERS: tuple[HeatmiserNeoNumberEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
             and device.current_floor_temperature < 127
         ),
         value_fn=lambda dev: dev._data_.ENG_FLOOR_LIMIT,
@@ -162,7 +163,7 @@ NUMBERS: tuple[HeatmiserNeoNumberEntityDescription, ...] = (
         entity_category=EntityCategory.CONFIG,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         value_fn=lambda dev: dev._data_.USER_LIMIT,
         property_exists_fn=lambda device: hasattr(device._data_, "USER_LIMIT"),

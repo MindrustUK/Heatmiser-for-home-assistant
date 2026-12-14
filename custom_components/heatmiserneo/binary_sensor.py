@@ -23,7 +23,6 @@ from .const import (
     HEATMISER_TYPE_IDS_STANDBY,
     HEATMISER_TYPE_IDS_THERMOSTAT,
     HEATMISER_TYPE_IDS_THERMOSTAT_NOT_HC,
-    HEATMISER_TYPE_IDS_TIMER,
 )
 from .coordinator import HeatmiserNeoConfigEntry, HeatmiserNeoCoordinator
 from .entity import (
@@ -34,7 +33,7 @@ from .entity import (
     async_setup_entities,
     profile_sensor_enabled_by_default,
 )
-from .helpers import TimerProfileLevel, is_hold_on, profile_level
+from .helpers import TimerProfileLevel, is_hold_on, is_in_timer_mode, profile_level
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -132,9 +131,7 @@ BINARY_SENSORS: tuple[HeatmiserNeoBinarySensorEntityDescription, ...] = (
         key="heatmiser_neo_device_timer_output_active",
         name="Output",
         value_fn=lambda device: device.data.timer_on,
-        setup_filter_fn=lambda device, _: (
-            device.device_type in HEATMISER_TYPE_IDS_TIMER and device.time_clock_mode
-        ),
+        setup_filter_fn=lambda device, _: is_in_timer_mode(device),
     ),
     HeatmiserNeoBinarySensorEntityDescription(
         key="heatmiser_neo_device_away",
@@ -160,7 +157,7 @@ BINARY_SENSORS: tuple[HeatmiserNeoBinarySensorEntityDescription, ...] = (
         value_fn=lambda device: device.data.floor_limit,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
             and device.current_floor_temperature < 127
         ),
     ),
@@ -182,7 +179,7 @@ BINARY_SENSORS: tuple[HeatmiserNeoBinarySensorEntityDescription, ...] = (
         ),
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT_NOT_HC
-            and device.time_clock_mode
+            and is_in_timer_mode(device)
         ),
         enabled_by_default_fn=profile_sensor_enabled_by_default,
     ),

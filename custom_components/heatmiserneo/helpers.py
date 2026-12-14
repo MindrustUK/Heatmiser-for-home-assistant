@@ -9,7 +9,7 @@ from neohubapi.neohub import NeoStat
 
 from homeassistant.util.json import JsonObjectType
 
-from .const import HEATMISER_TYPE_IDS_AWAY
+from .const import HEATMISER_TYPE_IDS_AWAY, HEATMISER_TYPE_IDS_TIMER
 from .coordinator import HeatmiserNeoCoordinator
 from .utils import to_dict
 
@@ -265,7 +265,7 @@ def profile_level(
     profile = None
     flatten_fn = None
     levels_filter = _heating_level_filter
-    if data.time_clock_mode:
+    if is_in_timer_mode(data):
         if profile_format == ScheduleFormat.ZERO:
             profile_format = coordinator.system_data.ALT_TIMER_FORMAT
 
@@ -289,7 +289,7 @@ def profile_level(
 
     current_day_key = _profile_current_day_key(device_weekday, profile_format)
     levels = _profile_levels(
-        profile, current_day_key, data.time_clock_mode, levels_filter
+        profile, current_day_key, is_in_timer_mode(data), levels_filter
     )
     if flatten_fn:
         levels = flatten_fn(levels)
@@ -304,15 +304,17 @@ def profile_level(
             if next
             else _profile_previous_day_key(device_weekday, profile_format)
         )
-        levels = _profile_levels(profile, alt_key, data.time_clock_mode, levels_filter)
+        levels = _profile_levels(
+            profile, alt_key, is_in_timer_mode(data), levels_filter
+        )
         if flatten_fn:
             levels = flatten_fn(levels)
         if len(levels) == 0:
-            if data.time_clock_mode and not next:
+            if is_in_timer_mode(data) and not next:
                 return TimerProfileLevel(time="00:00", state=False)
             return None
         current_level = levels[0 if next else -1]
-        if data.time_clock_mode and not next:
+        if is_in_timer_mode(data) and not next:
             previous_level = levels[-2]
             if (
                 current_level.time < previous_level.time
@@ -321,10 +323,12 @@ def profile_level(
                 ## Its just after midnight and we haven't reached the last profile time
                 ## so look at the one before
                 current_level = previous_level
-    elif data.time_clock_mode and next and current_level.time == levels[0].time:
+    elif is_in_timer_mode(data) and next and current_level.time == levels[0].time:
         ## need to check previous day as well if its the first level
         alt_key = _profile_previous_day_key(device_weekday, profile_format)
-        levels = _profile_levels(profile, alt_key, data.time_clock_mode, levels_filter)
+        levels = _profile_levels(
+            profile, alt_key, is_in_timer_mode(data), levels_filter
+        )
         if flatten_fn:
             levels = flatten_fn(levels)
         if len(levels) == 0:
@@ -504,3 +508,8 @@ async def async_set_away_mode(
 def is_hold_on(device: NeoStat) -> bool:
     """Check if hold is currently active on the device."""
     return device.hold_on and device.hold_time.total_seconds() > 0
+
+
+def is_in_timer_mode(device: NeoStat) -> bool:
+    """Check if the device is in timer mode."""
+    return device.time_clock_mode and device.device_type in HEATMISER_TYPE_IDS_TIMER

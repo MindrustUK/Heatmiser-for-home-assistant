@@ -58,7 +58,12 @@ from .entity import (
     HeatmiserNeoEntityDescription,
     async_setup_entities,
 )
-from .helpers import async_cancel_away_or_holiday, async_set_away_mode, is_hold_on
+from .helpers import (
+    async_cancel_away_or_holiday,
+    async_set_away_mode,
+    is_hold_on,
+    is_in_timer_mode,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -133,7 +138,7 @@ CLIMATE: tuple[HeatmiserNeoClimateEntityDescription, ...] = (
         name=None,  # Use device name
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         check_pending_write=False,
     ),

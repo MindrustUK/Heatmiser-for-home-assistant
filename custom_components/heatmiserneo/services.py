@@ -77,7 +77,6 @@ from .const import (
     ATTR_WEDNESDAY_TIMES,
     DOMAIN,
     HEATMISER_TYPE_IDS_PLUG,
-    HEATMISER_TYPE_IDS_TIMER,
     OPTION_CREATE_MODE_CREATE,
     OPTION_CREATE_MODE_UPDATE,
     OPTIONS_CREATE_MODE,
@@ -101,6 +100,7 @@ from .helpers import (
     check_profile_name,
     device_supports_away,
     get_profile_definition,
+    is_in_timer_mode,
     set_away,
     set_holiday,
 )
@@ -738,7 +738,8 @@ async def _async_set_timer_hold(call: ServiceCall) -> None:
     devices = [
         (entry, data, device_entry)
         for entry, data, device_entry in devices
-        if data and data.time_clock_mode
+        if data
+        and (is_in_timer_mode(data) or data.device_type in HEATMISER_TYPE_IDS_PLUG)
     ]
 
     if len(devices) == 0:
@@ -755,11 +756,7 @@ async def _async_set_timer_hold(call: ServiceCall) -> None:
     for entry, data, _ in devices:
         if data.device_type in HEATMISER_TYPE_IDS_PLUG:
             await set_plug_override(entry, data, state, hold_minutes)
-        elif (
-            data.device_type
-            in HEATMISER_TYPE_IDS_TIMER.difference(HEATMISER_TYPE_IDS_PLUG)
-            and data.time_clock_mode
-        ):
+        else:
             await set_timer_override(entry, data, state, hold_minutes)
 
 

@@ -44,7 +44,13 @@ from .entity import (
     async_setup_entities,
     profile_sensor_enabled_by_default,
 )
-from .helpers import ProfileLevel, TemperatureProfileLevel, is_hold_on, profile_level
+from .helpers import (
+    ProfileLevel,
+    TemperatureProfileLevel,
+    is_hold_on,
+    is_in_timer_mode,
+    profile_level,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -139,7 +145,7 @@ SENSORS: tuple[HeatmiserNeoSensorEntityDescription, ...] = (
         value_fn=lambda device: device.data.temperature,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         unit_of_measurement_fn=lambda _, sys_data: (
             HEATMISER_TEMPERATURE_UNIT_HA_UNIT.get(sys_data.CORF, None)
@@ -156,7 +162,7 @@ SENSORS: tuple[HeatmiserNeoSensorEntityDescription, ...] = (
         value_fn=lambda device: device.data.temperature,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and device.time_clock_mode
+            and is_in_timer_mode(device)
         ),
         unit_of_measurement_fn=lambda _, sys_data: (
             HEATMISER_TEMPERATURE_UNIT_HA_UNIT.get(sys_data.CORF, None)
@@ -172,7 +178,7 @@ SENSORS: tuple[HeatmiserNeoSensorEntityDescription, ...] = (
         value_fn=lambda device: device.data.current_floor_temperature,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
             and device.current_floor_temperature < 127
         ),
         unit_of_measurement_fn=lambda _, sys_data: (
@@ -195,7 +201,7 @@ SENSORS: tuple[HeatmiserNeoSensorEntityDescription, ...] = (
                     and sys_data.GLOBAL_SYSTEM_TYPE != GlobalSystemType.COOL_ONLY
                 )
             )
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         unit_of_measurement_fn=lambda _, sys_data: (
             HEATMISER_TEMPERATURE_UNIT_HA_UNIT.get(sys_data.CORF, None)
@@ -210,7 +216,7 @@ SENSORS: tuple[HeatmiserNeoSensorEntityDescription, ...] = (
         ),
         setup_filter_fn=lambda device, sys_data: (
             device.device_type in HEATMISER_TYPE_IDS_HC
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
             and sys_data.GLOBAL_SYSTEM_TYPE != GlobalSystemType.HEAT_ONLY
         ),
         unit_of_measurement_fn=lambda _, sys_data: (
@@ -228,7 +234,7 @@ SENSORS: tuple[HeatmiserNeoSensorEntityDescription, ...] = (
             else HEATMISER_FAN_SPEED_HA_FAN_MODE.get(device.data.fan_speed, FAN_OFF)
         ),
         setup_filter_fn=lambda device, _: (
-            device.device_type in HEATMISER_TYPE_IDS_HC and not device.time_clock_mode
+            device.device_type in HEATMISER_TYPE_IDS_HC and not is_in_timer_mode(device)
         ),
     ),
     HeatmiserNeoSensorEntityDescription(
@@ -240,7 +246,7 @@ SENSORS: tuple[HeatmiserNeoSensorEntityDescription, ...] = (
         ),
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT_NOT_HC
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         unit_of_measurement_fn=lambda _, sys_data: (
             HEATMISER_TEMPERATURE_UNIT_HA_UNIT.get(sys_data.CORF, None)
@@ -254,7 +260,7 @@ SENSORS: tuple[HeatmiserNeoSensorEntityDescription, ...] = (
         value_fn=lambda device: _profile_next_temp(device.data.active_profile, device),
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT_NOT_HC
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         unit_of_measurement_fn=lambda _, sys_data: (
             HEATMISER_TEMPERATURE_UNIT_HA_UNIT.get(sys_data.CORF, None)

@@ -22,7 +22,6 @@ from .const import (
     HEATMISER_TYPE_IDS_PLUG,
     HEATMISER_TYPE_IDS_THERMOSTAT,
     HEATMISER_TYPE_IDS_THERMOSTAT_NOT_HC,
-    HEATMISER_TYPE_IDS_TIMER,
     PROFILE_0,
     ModeSelectOption,
 )
@@ -35,7 +34,12 @@ from .entity import (
     async_setup_entities,
     profile_sensor_enabled_by_default,
 )
-from .helpers import async_cancel_away_or_holiday, async_set_away_mode, is_hold_on
+from .helpers import (
+    async_cancel_away_or_holiday,
+    async_set_away_mode,
+    is_hold_on,
+    is_in_timer_mode,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -378,9 +382,8 @@ SELECT: Final[tuple[HeatmiserNeoSelectEntityDescription, ...]] = (
         name=None,  # This is the main entity of the device
         options=[c.value.lower() for c in TIMER_SET_MODE],
         setup_filter_fn=lambda device, _: (
-            device.device_type
-            in HEATMISER_TYPE_IDS_TIMER.difference(HEATMISER_TYPE_IDS_PLUG)
-            and device.time_clock_mode
+            is_in_timer_mode(device)
+            and device.device_type not in HEATMISER_TYPE_IDS_PLUG
         ),
         value_fn=lambda entity: _timer_mode(entity.data).value,
         set_value_fn=_timer_set_mode,
@@ -404,7 +407,7 @@ SELECT: Final[tuple[HeatmiserNeoSelectEntityDescription, ...]] = (
         entity_registry_enabled_default=False,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         value_fn=lambda entity: str(
             getattr(entity.data._data_, "SWITCHING DIFFERENTIAL")
@@ -422,7 +425,7 @@ SELECT: Final[tuple[HeatmiserNeoSelectEntityDescription, ...]] = (
         entity_registry_enabled_default=False,
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         value_fn=lambda entity: str(entity.data._data_.MAX_PREHEAT),
         property_exists_fn=lambda device: hasattr(device._data_, "MAX_PREHEAT"),
@@ -434,7 +437,7 @@ SELECT: Final[tuple[HeatmiserNeoSelectEntityDescription, ...]] = (
         options_fn=lambda entity: _profile_names(entity.coordinator),
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT_NOT_HC
-            and not device.time_clock_mode
+            and not is_in_timer_mode(device)
         ),
         value_fn=lambda entity: _profile_id_to_name(
             entity.data.active_profile, entity.coordinator
@@ -448,7 +451,7 @@ SELECT: Final[tuple[HeatmiserNeoSelectEntityDescription, ...]] = (
         options_fn=lambda entity: _timer_profile_names(entity.coordinator),
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT_NOT_HC
-            and device.time_clock_mode
+            and is_in_timer_mode(device)
         ),
         value_fn=lambda entity: _profile_id_to_name(
             entity.data.active_profile, entity.coordinator

@@ -25,6 +25,7 @@ from .const import (
     HEATMISER_TYPE_IDS_PLUG,
 )
 from .coordinator import HeatmiserNeoConfigEntry, HeatmiserNeoCoordinator
+from .helpers import is_in_timer_mode
 from .utils import is_unknown_serial_number, unique_id_is_mac
 
 _LOGGER = logging.getLogger(__name__)
@@ -94,7 +95,7 @@ class HeatmiserNeoEntity[DescriptionT: HeatmiserNeoEntityDescription](
 
         model_id = (
             f"{self._neodevice.device_type}-TIMER"
-            if self._neodevice.time_clock_mode
+            if is_in_timer_mode(self._neodevice)
             and self._neodevice.device_type not in HEATMISER_TYPE_IDS_PLUG
             else str(self._neodevice.device_type)
         )
@@ -272,7 +273,7 @@ def profile_sensor_enabled_by_default(entity: HeatmiserNeoEntity) -> bool:
     ):
         return True
     if (
-        entity.data.time_clock_mode
+        is_in_timer_mode(entity.data)
         and hasattr(entity.coordinator.system_data, "ALT_TIMER_FORMAT")
         and entity.coordinator.system_data.ALT_TIMER_FORMAT != ScheduleFormat.ZERO
     ):

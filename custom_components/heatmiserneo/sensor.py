@@ -57,6 +57,21 @@ _LOGGER = logging.getLogger(__name__)
 HOLIDAY_FORMAT = "%a %b %d %H:%M:%S %Y\n"
 
 
+def _floor_sensor_supported(device: NeoStat) -> bool:
+    """Return True if the device reports a usable floor temperature.
+
+    Devices without a floor sensor expose ``current_floor_temperature`` as
+    ``None`` (attribute absent), while devices with a floor sensor but no
+    floor probe fitted report the Heatmiser sentinel ``127``/``127.5``.
+    Both cases must be excluded: ``None`` cannot be compared with ``<``
+    (raises ``TypeError``), and the sentinel is not a real reading.
+    """
+    floor_temp = device.current_floor_temperature
+    if floor_temp is None:
+        return False
+    return floor_temp < 127
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: HeatmiserNeoConfigEntry,
@@ -179,7 +194,7 @@ SENSORS: tuple[HeatmiserNeoSensorEntityDescription, ...] = (
         setup_filter_fn=lambda device, _: (
             device.device_type in HEATMISER_TYPE_IDS_THERMOSTAT
             and not is_in_timer_mode(device)
-            and device.current_floor_temperature < 127
+            and _floor_sensor_supported(device)
         ),
         unit_of_measurement_fn=lambda _, sys_data: (
             HEATMISER_TEMPERATURE_UNIT_HA_UNIT.get(sys_data.CORF, None)

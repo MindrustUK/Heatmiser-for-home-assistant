@@ -4,6 +4,9 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
+
+from custom_components.heatmiserneo import coordinator as coordinator_module
 from custom_components.heatmiserneo.const import DOMAIN
 from custom_components.heatmiserneo.coordinator import HeatmiserNeoCoordinator
 from neohubapi.neohub import ATTR_DEVICES, ATTR_SYSTEM
@@ -11,6 +14,53 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+
+
+@pytest.mark.parametrize("pending_count", [0x81, 0xC1])
+async def test_write_pending_expires_and_handles_late_acknowledgement(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    monkeypatch: pytest.MonkeyPatch,
+    pending_count: int,
+) -> None:
+    """Allow fresh state after expiry while preserving acknowledgement tracking."""
+    now = 0.0
+    monkeypatch.setattr(coordinator_module, "monotonic", lambda: now)
+    device = SimpleNamespace(device_id=42, serial_number="known", write_count=1)
+    hub = SimpleNamespace(
+        _host="test-hub",
+        get_all_live_data=AsyncMock(
+            return_value={ATTR_DEVICES: [device], ATTR_SYSTEM: SimpleNamespace()}
+        ),
+    )
+    coordinator = HeatmiserNeoCoordinator(hass, config_entry, hub)
+
+    await coordinator.async_refresh()
+    assert not coordinator.has_write_pending(device)
+
+    device.write_count = pending_count
+    await coordinator.async_refresh()
+    now = 179.99
+    await coordinator.async_refresh()
+    assert coordinator.has_write_pending(device)
+
+    now = 180.0
+    await coordinator.async_refresh()
+    assert not coordinator.has_write_pending(device)
+    now = 210.0
+    await coordinator.async_refresh()
+    assert not coordinator.has_write_pending(device)
+
+    device.write_count = 1
+    await coordinator.async_refresh()
+    assert not coordinator.has_write_pending(device)
+
+    device.write_count = pending_count
+    await coordinator.async_refresh()
+    assert coordinator.has_write_pending(device)
+    device.write_count = 2
+    await coordinator.async_refresh()
+    assert not coordinator.has_write_pending(device)
 
 
 async def test_coordinator_fetches_system_data_when_bulk_response_has_none(

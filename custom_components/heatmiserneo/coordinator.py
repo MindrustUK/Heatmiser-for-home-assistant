@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
+from time import monotonic
 from typing import Any
 
 from neohubapi.neohub import (
@@ -35,6 +36,7 @@ type HeatmiserNeoConfigEntry = ConfigEntry[HeatmiserNeoData]
 type HeatmiserNeoCoordinatorData = tuple[dict[str, NeoStat], dict[str, Any]]
 
 KNOWN_PENDING_MASKS = (0x80, 0xC0)
+WRITE_PENDING_TIMEOUT_SECONDS = 180
 
 
 class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]):
@@ -164,7 +166,11 @@ class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]
         """Return True if there is a pending write for this device."""
         serial = device.serial_number
         state = self._write_states.get(serial)
-        return state.pending if state else False
+        return (
+            state is not None
+            and state.pending_until is not None
+            and monotonic() < state.pending_until
+        )
 
     def _write_pending(self, device: NeoStat) -> bool:
         """Return True if HA state updates for this device should be suppressed."""
@@ -179,10 +185,10 @@ class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]
             )
             return False
 
-        if not state.pending:
+        if state.pending_until is None:
             diff = current ^ state.last_seen
             if diff in KNOWN_PENDING_MASKS:
-                state.pending = True
+                state.pending_until = monotonic() + WRITE_PENDING_TIMEOUT_SECONDS
                 state.mask = diff
                 state.last_seen = current
                 return True
@@ -192,14 +198,15 @@ class HeatmiserNeoCoordinator(DataUpdateCoordinator[HeatmiserNeoCoordinatorData]
             state.last_seen = current
             return False
 
-        # currently pending
+        # Track the episode through a late acknowledgement, even after expiry.
         expected_pending = state.confirmed ^ (state.mask or 0)
         if current == expected_pending:
             state.last_seen = current
-            return True  # still pending
+            return self.has_write_pending(device)
 
         # resolved (or unexpected; just accept the new value)
-        state.pending = False
+        state.pending_until = None
+        state.mask = None
         state.confirmed = current
         state.last_seen = current
         return False
@@ -219,5 +226,5 @@ class WriteCountState:
 
     last_seen: int = 0
     confirmed: int = 0
-    pending: bool = False
+    pending_until: float | None = None
     mask: int | None = None
